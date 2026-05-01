@@ -364,7 +364,25 @@ async def _render_panel(
             await redis.delete(key)
         return
 
-    if room.get("state") in ("speaking", "voting"):
+    state = room.get("state", "")
+    if state in ("speaking", "voting"):
+        body = await _room_text(scope)
+        if tip:
+            body = f"{tip}\n\n{body}"
+        refresh_kb = InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="🔄 刷新面板", callback_data="uc_panel:refresh")]]
+        )
+        if current_id:
+            try:
+                await bot.edit_message_text(body, chat_id=chat_id, message_id=int(current_id), reply_markup=refresh_kb)
+                return
+            except TelegramBadRequest as e:
+                if "message is not modified" in str(e).lower():
+                    return
+            except Exception:
+                pass
+        sent = await bot.send_message(chat_id, body, reply_markup=refresh_kb, message_thread_id=thread_id)
+        await redis.set(key, str(sent.message_id))
         return
 
     body = await _room_text(scope)
@@ -1208,10 +1226,10 @@ async def uc_end(message: types.Message):
         return
 
     await svc.refund_all_stakes(scope)
-    await svc.refund_all_stakes(scope)
     await svc.destroy_room(scope)
     await redis.delete(_panel_key(scope))
     await redis.delete(_vote_result_key(scope))
+    await redis.delete(_vote_finalize_guard_key(scope))
     await _render_from_message(message, tip="🧹 房间已解散，押注已原路退回。", force_new=True)
 
 
@@ -1583,6 +1601,9 @@ async def uc_panel_action(cb: types.CallbackQuery):
             return
         await svc.refund_all_stakes(scope)
         await svc.destroy_room(scope)
+        await redis.delete(_panel_key(scope))
+        await redis.delete(_vote_result_key(scope))
+        await redis.delete(_vote_finalize_guard_key(scope))
         await cb.answer("房间已解散")
         await _render_from_callback(cb, tip="🧹 房间已解散，押注已原路退回。")
         return
@@ -1620,9 +1641,9 @@ async def uc_vote_cb(cb: types.CallbackQuery):
 
 async def speech_watchdog_loop() -> None:
     while True:
-        try:
-            now = int(time.time())
-            for scope in await svc.open_rooms():
+        now = int(time.time())
+        for scope in await svc.open_rooms():
+            try:
                 room = await svc.get_room(scope)
                 if not room:
                     continue
@@ -1802,7 +1823,7 @@ async def speech_watchdog_loop() -> None:
                         await _track_speaker_prompt(scope, sent.message_id)
                         asyncio.create_task(_delete_message_later(chat_id, sent.message_id, max(remain, 15)))
                         await redis.hset(svc.room_key(scope), "current_speaker_reminded", "1")
-        except Exception as e:
-            logger.exception("watchdog error: %s", e)
+            except Exception as e:
+                logger.exception("watchdog error scope=%s: %s", scope, e)
 
         await asyncio.sleep(WATCHDOG_INTERVAL_SECONDS)

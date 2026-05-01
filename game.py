@@ -350,7 +350,7 @@ class UndercoverService:
         if active_scope == scope:
             await redis.delete(self.active_scope_key())
 
-    async def start_game(self, scope: str) -> tuple[list[int], list[str], str, int]:
+    async def start_game(self, scope: str) -> tuple[list[int], list[str], str, int, int, int, int]:
         room = await self.get_room(scope)
         if not room:
             raise ValueError("当前没有房间")
@@ -860,8 +860,14 @@ class UndercoverService:
             raise ValueError("白板猜词已超时。")
 
         civ_word, uc_word, _ = await self.reveal_words(scope)
-        normalized = (guess or "").strip()
-        matched = normalized in {civ_word, uc_word}
+        def _normalize(s: str) -> str:
+            s = s.strip().replace(" ", "").replace("　", "")
+            return s.translate(str.maketrans(
+                "ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ０１２３４５６７８９",
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+            ))
+        normalized = _normalize(guess or "")
+        matched = normalized in {_normalize(civ_word), _normalize(uc_word)}
         await redis.hset(
             self.player_key(scope, str(uid)),
             mapping={
@@ -888,29 +894,40 @@ class UndercoverService:
 
     async def open_rooms(self) -> list[str]:
         cursor = 0
-        scopes: list[str] = []
+        candidates: list[str] = []
         while True:
             cursor, keys = await redis.scan(cursor, match="uc:room:*", count=100)
             for key in keys:
-                # 仅保留真正的房间主键：uc:room:{chat_id}:{thread_id}
-                # 子键如 uc:room:{scope}:players / :votes / :player:* 需要跳过
                 suffix = key.split("uc:room:", 1)[1]
                 if suffix.count(":") != 1:
                     continue
-                try:
-                    if await redis.type(key) != "hash":
-                        continue
-                except Exception:
-                    continue
-                scopes.append(suffix)
+                candidates.append(suffix)
             if cursor == 0:
                 break
+
+        if not candidates:
+            return []
+
+        scopes: list[str] = []
+        async with redis.pipeline(transaction=False) as pipe:
+            for suffix in candidates:
+                pipe.type(self.room_key(suffix))
+            types = await pipe.execute()
+        for suffix, key_type in zip(candidates, types):
+            if key_type == "hash":
+                scopes.append(suffix)
         return scopes
 
     async def user_in_any_room(self, uid: int | str) -> bool:
+        rooms = await self.open_rooms()
+        if not rooms:
+            return False
         target = str(uid)
-        for scope in await self.open_rooms():
-            ids = await self.list_player_ids(scope)
+        async with redis.pipeline(transaction=False) as pipe:
+            for scope in rooms:
+                pipe.lrange(self.players_key(scope), 0, -1)
+            results = await pipe.execute()
+        for ids in results:
             if target in ids:
                 return True
         return False
