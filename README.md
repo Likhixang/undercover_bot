@@ -1,81 +1,83 @@
+[English](README.md) | [中文](README.zh-CN.md)]
+
 # Undercover Bot
 
-Telegram 群聊版「谁是卧底」机器人，基于 Python、aiogram 3 和 Redis 实现，支持积分押注、白板玩法、发言超时裁定、自动投票收尾，以及群内面板化操作。
+A Telegram group "Who's the Undercover" (谁是卧底) party game bot built with Python, aiogram 3, and Redis. Supports point wagering, blank-slate mode, speak timeout adjudication, automatic voting resolution, and fully panel-based group interaction.
 
 ## Features
 
-- 面板式交互：创建房间、加入、开局、查看状态、解散都可直接点击按钮
-- 发言轮转：按顺序推进当前发言人，自动记录本轮发言摘要
-- 超时裁定：发言超时直接出局，投票超时自动投自己
-- 自动推进：无人可继续发言时自动进入投票，投票结束后自动进入下一轮或结算
-- 白板玩法：白板没有词，被投出后可限时私聊猜词，猜中可共享获胜奖励
-- 多卧底支持：人数增加时自动分配多名卧底与白板
-- 积分押注：开局自动扣除押注，胜利阵营平分奖池
-- 共享积分：可接入外部 Redis，与其他机器人共用积分账户
-- 维护能力：支持超管强制停局、停机维护、停机补偿
+- Panel-based interaction: create room, join, start, view status, and disband — all via buttons
+- Speaking rotation: sequential speaker advancement with automatic round summary recording
+- Timeout adjudication: speaking timeout = instant elimination; voting timeout = auto self-vote
+- Auto-progression: automatically advances to voting when no one left to speak; auto-advances to next round or settlement after voting
+- Blank-slate mechanic: the blank player has no word; if voted out, can guess the word via DM within a time limit to share the winner's reward
+- Multi-undercover support: automatically assigns additional undercovers and a blank as player count scales
+- Point wagering: bets auto-deducted on game start; winning faction splits the pot
+- Shared points: can connect to an external Redis to share a point ledger with other bots
+- Maintenance capabilities: super-admin force-stop, maintenance mode, and compensation
 
 ## Gameplay
 
-1. 玩家先私聊机器人发送 `/start`，确保开局时能收到身份词。
-2. 群内发送 `/uc_help` 查看帮助，或用 `/uc_new` 创建房间。
-3. 其他玩家加入房间，人数满足要求后由房主手动开局，或等待自动开局。
-4. 机器人私聊发放身份：
-   - 平民收到平民词
-   - 卧底收到卧底词
-   - 白板没有词
-5. 发言阶段按顺序轮流描述，不能直接说出词。
-6. 全员发言后进入投票，票出玩家后根据存活身份继续下一轮或直接结算。
-7. 白板若被投出，可在限定时间内私聊机器人猜词争取奖励资格。
+1. Players first DM the bot with `/start` to ensure they can receive their secret word when the game starts.
+2. In the group, send `/uc_help` for help, or `/uc_new` to create a room.
+3. Other players join the room. Once the minimum count is met, the host can manually start or wait for auto-start.
+4. The bot privately sends each player their role:
+   - Civilians receive the civilian word
+   - Undercovers receive a similar but different word
+   - The blank receives no word
+5. During the speaking phase, players describe their word in turn without saying it directly.
+6. After all have spoken, voting begins. The voted-out player is eliminated and the game continues or settles based on remaining roles.
+7. If the blank is voted out, they can DM the bot to guess the word within a time limit for a chance at the reward.
 
 ## Commands
 
-- `/uc_help` 查看帮助
-- `/uc_new` 创建房间
-- `/uc_join` 加入房间
-- `/uc_leave` 退出房间；对局中会二次确认
-- `/uc_start` 房主开局
-- `/uc_say 你的描述` 提交发言
-- `/uc_status` 查看当前房间状态
-- `/uc_bal` 查看积分余额
-- `/uc_end` 房主解散房间
-- `/uc_force_stop` 超管强制终止对局
-- `/uc_maintain` 超管开启维护模式
-- `/uc_compensate [说明]` 超管发放停机补偿
+- `/uc_help` — view help
+- `/uc_new` — create a room
+- `/uc_join` — join the current room
+- `/uc_leave` — leave the room (double-confirm during an active game)
+- `/uc_start` — host starts the game
+- `/uc_say <description>` — submit your description
+- `/uc_status` — view current room status
+- `/uc_bal` — check your point balance
+- `/uc_end` — host disbands the room
+- `/uc_force_stop` — super-admin force-stops the game
+- `/uc_maintain` — super-admin enables maintenance mode
+- `/uc_compensate [notes]` — super-admin issues maintenance compensation
 
 ## Configuration
 
-先复制模板：
+Copy the template:
 
 ```bash
 cp .env.example .env
 ```
 
-关键环境变量：
+Key environment variables:
 
 - `BOT_TOKEN`: Telegram Bot Token
-- `RUN_MODE`: `polling` 或 `webhook`
-- `WEBHOOK_BASE_URL`: webhook 模式下的公开访问地址
-- `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB`: 主 Redis 配置
-- `POINTS_REDIS_HOST` 等：共享积分 Redis，可留空
-- `ALLOWED_CHAT_ID` / `ALLOWED_THREAD_ID`: 可选，限制 bot 只在指定群或话题中响应
-- `SUPER_ADMIN_IDS`: 超管用户 ID 列表，逗号分隔
-- `MIN_PLAYERS` / `MAX_PLAYERS`: 开局人数范围
-- `BET_PER_PLAYER`: 每局押注
-- `SPEAK_TIMEOUT_SECONDS`: 发言超时
-- `SPEAK_REMIND_BEFORE_SECONDS`: 发言提醒阈值
-- `AUTO_START_IDLE_SECONDS`: 大厅自动开局等待时间
-- `VOTING_TIMEOUT_SECONDS`: 投票超时
-- `WORD_PAIRS`: 词库，格式 `词1|词2;词3|词4`
+- `RUN_MODE`: `polling` or `webhook`
+- `WEBHOOK_BASE_URL`: publicly accessible URL in webhook mode
+- `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB`: primary Redis configuration
+- `POINTS_REDIS_HOST` etc.: shared points Redis (leave empty if unused)
+- `ALLOWED_CHAT_ID` / `ALLOWED_THREAD_ID`: optionally restrict the bot to a specific group or topic
+- `SUPER_ADMIN_IDS`: super-admin user IDs, comma-separated
+- `MIN_PLAYERS` / `MAX_PLAYERS`: player count range for starting a game
+- `BET_PER_PLAYER`: wager per game
+- `SPEAK_TIMEOUT_SECONDS`: speaking timeout
+- `SPEAK_REMIND_BEFORE_SECONDS`: reminder threshold before timeout
+- `AUTO_START_IDLE_SECONDS`: lobby auto-start wait time
+- `VOTING_TIMEOUT_SECONDS`: voting timeout
+- `WORD_PAIRS`: word bank, format `word1|word2;word3|word4`
 
 ## Run
 
-使用 Docker Compose：
+With Docker Compose:
 
 ```bash
 docker compose up -d --build
 ```
 
-如果代码目录已通过 volume 挂载进容器，修改 `.py` 文件后通常只需要重启 bot 容器即可生效：
+If the code directory is volume-mounted into the container, restarting the bot container is usually sufficient after editing `.py` files:
 
 ```bash
 docker compose restart undercover_bot
@@ -83,16 +85,16 @@ docker compose restart undercover_bot
 
 ## Project Structure
 
-- `main.py`: 入口、命令注册、轮询或 webhook 启动
-- `handlers.py`: 命令、按钮回调、流程编排、维护逻辑
-- `game.py`: 核心玩法状态机和 Redis 数据操作
-- `balance.py`: 积分读写
-- `config.py`: 环境变量与运行参数
-- `core.py`: bot、dispatcher、Redis 初始化
-- `docker-compose.yml`: 本地部署编排
+- `main.py`: entry point, command registration, polling or webhook startup
+- `handlers.py`: commands, button callbacks, flow orchestration, maintenance logic
+- `game.py`: core game state machine and Redis data operations
+- `balance.py`: point read/write
+- `config.py`: environment variables and runtime parameters
+- `core.py`: bot, dispatcher, and Redis initialization
+- `docker-compose.yml`: local deployment orchestration
 
 ## Privacy Notes
 
-- 仓库不应提交真实的 `.env`、数据库、Redis 持久化目录或本地调试数据
-- 对外分享时建议只保留 `.env.example`
-- 若使用 webhook，请自行配置域名、反向代理和证书
+- Do not commit real `.env` files, databases, Redis persistence directories, or local debug data to the repository
+- When sharing publicly, keep only `.env.example`
+- If using webhook mode, configure your own domain, reverse proxy, and TLS certificate
