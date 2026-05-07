@@ -2,7 +2,7 @@
 
 # Undercover Bot
 
-A Telegram group "Who's the Undercover" (谁是卧底) party game bot built with Python, aiogram 3, and Redis. Supports point wagering, blank-slate mode, speak timeout adjudication, automatic voting resolution, and fully panel-based group interaction.
+A Telegram group "Undercover" party game bot built with Python, aiogram 3, and Redis. Supports point wagering, blank-slate mode, speak timeout adjudication, automatic voting resolution, and fully panel-based group interaction.
 
 ## Features
 
